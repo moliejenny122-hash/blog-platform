@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+
+{% block title %}Dashboard - Blog Platform{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="h3"><i class="fas fa-chart-line me-2"></i>Tableau de Bord</h2>
+        <a href="{% url 'web:article_editor' %}" class="btn btn-primary">
+            <i class="fas fa-plus me-1"></i> Nouvel Article
+        </a>
+    </div>
+
+    <div class="row g-3 mb-5">
+        <div class="col-md-6">
+            <div class="card text-white bg-primary shadow-sm border-0 p-3">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="opacity-75">Mes Articles</h6>
+                        <h2 class="fw-bold mb-0">{{ articles_count }}</h2>
+                    </div>
+                    <i class="fas fa-file-alt fa-3x opacity-25"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card text-white bg-success shadow-sm border-0 p-3">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <h6 class="opacity-75">Vues Totales</h6>
+                        <h2 class="fw-bold mb-0">{{ total_views|default:0 }}</h2>
+                    </div>
+                    <i class="fas fa-eye fa-3x opacity-25"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-5">
+        <div class="card-header bg-dark text-white fw-bold py-3">Mes Publications</div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Titre</th>
+                        <th>Statut</th>
+                        <th>Vues</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for article in articles %}
+                    <tr>
+                        <td class="fw-bold">{{ article.title|truncatewords:8 }}</td>
+                        <td>
+                            {% if article.status == 'published' %}
+                            <span class="badge bg-success">En ligne</span>
+                            {% else %}
+                            <span class="badge bg-warning text-dark">Brouillon</span>
+                            {% endif %}
+                        </td>
+                        <td><i class="fas fa-eye me-1 text-muted"></i>{{ article.views_count }}</td>
+                        <td class="text-end">
+                            <a href="{% url 'web:article_editor_update' article.slug %}" class="btn btn-sm btn-outline-primary me-1">
+                                <i class="fas fa-edit"></i>
+                            </a>
+                            <form action="{% url 'web:article_delete' article.slug %}" method="post" class="d-inline" onsubmit="return confirm('Supprimer cet article ?');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="text-center py-4 text-muted">Vous n'avez pas encore d'articles.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,36 @@
+# Core Django
+Django==5.0.1
+djangorestframework==3.14.0
+djangorestframework-simplejwt==5.3.1
+
+# Database
+psycopg2-binary==2.9.9
+
+# Configuration
+python-decouple==3.8
+
+# Markdown & Text Processing
+markdown==3.5.2
+bleach==6.1.0
+
+# Images
+Pillow==10.2.0
+
+# CORS
+django-cors-headers==4.3.1
+
+# Filtering
+django-filter==23.5
+
+# API Documentation
+drf-spectacular==0.27.0
+
+# Task Queue
+celery==5.3.6
+redis==5.0.1
+
+# Visualization
+plotly==5.18.0
+
+# Utils
+python-slugify==8.0.1

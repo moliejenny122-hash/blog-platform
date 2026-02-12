@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+
+{% block title %}Résultats pour "{{ search_query }}"{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-10">
+            <h2 class="mb-4">
+                <i class="fas fa-search text-primary"></i> 
+                Résultats pour : <span class="text-muted">"{{ search_query }}"</span>
+            </h2>
+
+            {% for article in articles %}
+            <div class="card mb-3 border-0 shadow-sm hover-shadow">
+                <div class="card-body">
+                    <div class="row">
+                        {% if article.featured_image %}
+                        <div class="col-md-3">
+                            <img src="{{ article.featured_image.url }}" class="img-fluid rounded" alt="{{ article.title }}">
+                        </div>
+                        {% endif %}
+                        <div class="col">
+                            <h4 class="fw-bold">
+                                <a href="{% url 'web:article_detail' article.slug %}" class="text-decoration-none text-dark">
+                                    {{ article.title }}
+                                </a>
+                            </h4>
+                            <p class="text-muted small">
+                                Par <strong>{{ article.author.username }}</strong> | {{ article.published_at|date:"d M Y" }}
+                            </p>
+                            <p>{{ article.excerpt|truncatechars:160 }}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% empty %}
+            <div class="text-center py-5">
+                <div class="display-1 text-muted mb-4"><i class="fas fa-search-minus"></i></div>
+                <h4>Aucun article ne correspond à votre recherche.</h4>
+                <p class="text-muted">Essayez avec d'autres mots-clés ou parcourez les catégories.</p>
+                <a href="{% url 'web:home' %}" class="btn btn-primary mt-3">Retour à l'accueil</a>
+            </div>
+            {% endfor %}
+
+            {% if is_paginated %}
+                {% include 'includes/pagination.html' %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

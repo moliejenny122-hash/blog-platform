@@ -1,0 +1,332 @@
+{% extends 'base.html' %}
+{% block extra_head %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Lora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+    }
+
+    body {
+        background-color: #f5f5f5;
+        font-family: 'Inter', sans-serif;
+    }
+
+    .writing-zone {
+        background: white;
+        border-radius: 12px;
+        padding: 40px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        margin: 20px 0;
+    }
+
+    /* TITRE */
+    .input-title {
+        font-family: 'Lora', serif;
+        font-size: 2.5rem;
+        font-weight: 700;
+        border: none;
+        border-bottom: 2px solid #e0e0e0;
+        outline: none;
+        width: 100%;
+        padding: 10px 0;
+        color: #333;
+        margin-bottom: 10px;
+    }
+
+    .input-title:focus {
+        border-bottom-color: #4f46e5;
+    }
+
+    .title-counter {
+        display: block;
+        text-align: right;
+        font-size: 0.85rem;
+        color: #999;
+        margin-bottom: 30px;
+    }
+
+    /* LABEL */
+    .content-label {
+        font-weight: 700;
+        font-size: 0.9rem;
+        color: #555;
+        margin-bottom: 15px;
+        display: block;
+    }
+
+    /* TOOLBAR - SIMPLE ET HORIZONTAL */
+    .toolbar {
+        background: #fafafa;
+        border: 1px solid #ddd;
+        border-radius: 8px;
+        padding: 10px;
+        margin-bottom: 15px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .btn-tool {
+        background: white;
+        border: 1px solid #ccc;
+        border-radius: 5px;
+        width: 40px;
+        height: 40px;
+        cursor: pointer;
+        font-size: 16px;
+        font-weight: 700;
+        color: #333;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s;
+    }
+
+    .btn-tool:hover {
+        background: #4f46e5;
+        color: white;
+        border-color: #4f46e5;
+        transform: scale(1.05);
+    }
+
+    .sep {
+        width: 1px;
+        background: #ddd;
+        margin: 0 5px;
+    }
+
+    /* TEXTAREA */
+    .editor-area {
+        font-family: 'Lora', serif;
+        font-size: 1.1rem;
+        line-height: 1.7;
+        border: 2px solid #e0e0e0;
+        border-radius: 8px;
+        padding: 20px;
+        width: 100%;
+        min-height: 400px;
+        outline: none;
+        resize: vertical;
+    }
+
+    .editor-area:focus {
+        border-color: #4f46e5;
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container mt-4 mb-5">
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        
+        <div class="row">
+            <!-- COLONNE GAUCHE -->
+            <div class="col-lg-8">
+                <div class="writing-zone">
+                    
+                    <!-- TITRE -->
+                    <input
+                        type="text"
+                        name="title"
+                        class="input-title"
+                        placeholder="Titre de votre article..."
+                        value="{{ article.title|default:'' }}"
+                        maxlength="200"
+                        id="title-input"
+                        required
+                    >
+                    <span class="title-counter" id="counter">0 / 200</span>
+
+                    <!-- LABEL -->
+                    <label class="content-label">
+                        <i class="fas fa-pen"></i> Contenu de l'article
+                    </label>
+
+                    <!-- TOOLBAR -->
+                    <div class="toolbar">
+                        <button type="button" class="btn-tool" onclick="applyFormat('bold')" title="Gras">
+                            <strong>B</strong>
+                        </button>
+                        <button type="button" class="btn-tool" onclick="applyFormat('italic')" title="Italique">
+                            <em>I</em>
+                        </button>
+                        <button type="button" class="btn-tool" onclick="applyFormat('underline')" title="Souligné">
+                            <u>U</u>
+                        </button>
+                        <button type="button" class="btn-tool" onclick="applyFormat('strike')" title="Barré">
+                            <s>S</s>
+                        </button>
+                        
+                        <span class="sep"></span>
+
+                        <button type="button" class="btn-tool" onclick="applyFormat('h1')" title="Titre 1">
+                            H1
+                        </button>
+                        <button type="button" class="btn-tool" onclick="applyFormat('h2')" title="Titre 2">
+                            H2
+                        </button>
+                        <button type="button" class="btn-tool" onclick="applyFormat('h3')" title="Titre 3">
+                            H3
+                        </button>
+
+                        <span class="sep"></span>
+
+                        <button type="button" class="btn-tool" onclick="applyFormat('ul')" title="Liste à puces">
+                            <i class="fas fa-list-ul"></i>
+                        </button>
+                        <button type="button" class="btn-tool" onclick="applyFormat('ol')" title="Liste numérotée">
+                            <i class="fas fa-list-ol"></i>
+                        </button>
+
+                        <span class="sep"></span>
+
+                        <button type="button" class="btn-tool" onclick="applyFormat('quote')" title="Citation">
+                            <i class="fas fa-quote-left"></i>
+                        </button>
+                        <button type="button" class="btn-tool" onclick="applyFormat('link')" title="Lien">
+                            <i class="fas fa-link"></i>
+                        </button>
+                        <button type="button" class="btn-tool" onclick="applyFormat('code')" title="Code">
+                            <i class="fas fa-code"></i>
+                        </button>
+                    </div>
+
+                    <!-- TEXTAREA -->
+                    <textarea 
+                        id="editor" 
+                        name="content" 
+                        class="editor-area"
+                        placeholder="Commencez à écrire..."
+                    >{{ article.content|default:'' }}</textarea>
+                    
+                </div>
+            </div>
+
+            <!-- COLONNE DROITE -->
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-sm p-4 sticky-top" style="top: 20px; border-radius: 15px; background: #fbfbfb;">
+                    <h6 class="text-uppercase text-muted fw-bold mb-4">Paramètres</h6>
+
+                    <div class="mb-4">
+                        <label class="form-label small fw-bold">Statut</label>
+                        <select name="status" class="form-select border-0 shadow-sm">
+                            <option value="draft" {% if article.status == 'draft' or not article %}selected{% endif %}>Brouillon</option>
+                            <option value="published" {% if article.status == 'published' %}selected{% endif %}>Publier</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label small fw-bold">Catégorie</label>
+                        <select name="category" class="form-select border-0 shadow-sm" required>
+                            <option value="">Choisir...</option>
+                            {% for cat in categories_list %}
+                            <option value="{{ cat.id }}" {% if article.category_id == cat.id %}selected{% endif %}>
+                                {{ cat.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label small fw-bold">Image</label>
+                        <div class="text-center p-3 border rounded" style="border-style: dashed !important;">
+                            <label for="file-upload" class="btn btn-sm btn-outline-secondary w-100">
+                                <i class="fas fa-image me-2"></i> Ajouter
+                            </label>
+                            <input id="file-upload" type="file" name="featured_image" style="display: none;" onchange="showFile(this)">
+                            <div id="filename" class="small text-success mt-2"></div>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-dark w-100 py-3 rounded-pill fw-bold mb-3">
+                        ENREGISTRER
+                    </button>
+
+                    <a href="{% url 'web:dashboard' %}" class="btn btn-outline-danger w-100 py-2 rounded-pill fw-bold text-decoration-none text-center d-block">
+                        ANNULER
+                    </a>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+<script>
+// ÉDITEUR
+const editor = document.getElementById('editor');
+
+function applyFormat(type) {
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+    const selected = editor.value.substring(start, end);
+    let formatted = '';
+
+    switch(type) {
+        case 'bold':
+            formatted = `**${selected || 'texte'}**`;
+            break;
+        case 'italic':
+            formatted = `*${selected || 'texte'}*`;
+            break;
+        case 'underline':
+            formatted = `<u>${selected || 'texte'}</u>`;
+            break;
+        case 'strike':
+            formatted = `~~${selected || 'texte'}~~`;
+            break;
+        case 'h1':
+            formatted = `# ${selected || 'Titre'}\n\n`;
+            break;
+        case 'h2':
+            formatted = `## ${selected || 'Titre'}\n\n`;
+            break;
+        case 'h3':
+            formatted = `### ${selected || 'Titre'}\n\n`;
+            break;
+        case 'ul':
+            formatted = `- ${selected || 'Élément'}\n`;
+            break;
+        case 'ol':
+            formatted = `1. ${selected || 'Élément'}\n`;
+            break;
+        case 'quote':
+            formatted = `> ${selected || 'Citation'}\n\n`;
+            break;
+        case 'link':
+            formatted = `[${selected || 'texte'}](url)`;
+            break;
+        case 'code':
+            formatted = selected.includes('\n') ? `\`\`\`\n${selected}\n\`\`\`\n` : `\`${selected || 'code'}\``;
+            break;
+    }
+
+    const before = editor.value.substring(0, start);
+    const after = editor.value.substring(end);
+    editor.value = before + formatted + after;
+    editor.focus();
+    editor.setSelectionRange(start + formatted.length, start + formatted.length);
+}
+
+// COMPTEUR
+const titleInput = document.getElementById('title-input');
+const counter = document.getElementById('counter');
+
+titleInput.addEventListener('input', function() {
+    const len = this.value.length;
+    counter.textContent = `${len} / 200`;
+    counter.style.color = len > 180 ? 'red' : len > 150 ? 'orange' : '#999';
+});
+
+// FICHIER
+function showFile(input) {
+    if (input.files && input.files[0]) {
+        document.getElementById('filename').textContent = '✓ ' + input.files[0].name;
+    }
+}
+</script>
+{% endblock %}

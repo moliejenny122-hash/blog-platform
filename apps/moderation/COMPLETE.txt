@@ -1,0 +1,317 @@
+# =============================================
+# APP MODERATION COMPLÈTE
+# =============================================
+
+# apps/moderation/models.py
+from django.db import models
+from django.contrib.auth import get_user_model
+from apps.articles.models import Article
+from apps.comments.models import Comment
+
+User = get_user_model()
+
+class Report(models.Model):
+    """Report model for content moderation."""
+    
+    REASON_CHOICES = [
+        ('spam', 'Spam'),
+        ('harassment', 'Harcèlement'),
+        ('hate_speech', 'Discours haineux'),
+        ('inappropriate', 'Contenu inapproprié'),
+        ('misinformation', 'Désinformation'),
+        ('copyright', 'Violation de droits d\'auteur'),
+        ('other', 'Autre'),
+    ]
+    
+    STATUS_CHOICES = [
+        ('pending', 'En attente'),
+        ('reviewing', 'En cours de révision'),
+        ('resolved', 'Résolu'),
+        ('rejected', 'Rejeté'),
+    ]
+    
+    reporter = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='reports_made'
+    )
+    
+    # Content being reported
+    article = models.ForeignKey(
+        Article,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='reports'
+    )
+    comment = models.ForeignKey(
+        Comment,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='reports'
+    )
+    reported_user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='reports_against'
+    )
+    
+    reason = models.CharField(max_length=20, choices=REASON_CHOICES)
+    description = models.TextField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    
+    # Moderation
+    moderator = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='moderated_reports'
+    )
+    moderator_notes = models.TextField(blank=True, null=True)
+    resolution_date = models.DateTimeField(null=True, blank=True)
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['status']),
+            models.Index(fields=['reason']),
+            models.Index(fields=['created_at']),
+        ]
+    
+    def __str__(self):
+        return f"Report #{self.id} - {self.reason} ({self.status})"
+
+
+class ModerationLog(models.Model):
+    """Log of moderation actions."""
+    
+    ACTION_CHOICES = [
+        ('approve', 'Approuvé'),
+        ('reject', 'Rejeté'),
+        ('delete', 'Supprimé'),
+        ('ban', 'Banni'),
+        ('warn', 'Averti'),
+    ]
+    
+    moderator = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='moderation_actions'
+    )
+    report = models.ForeignKey(
+        Report,
+        on_delete=models.CASCADE,
+        related_name='logs'
+    )
+    action = models.CharField(max_length=20, choices=ACTION_CHOICES)
+    notes = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        ordering = ['-created_at']
+    
+    def __str__(self):
+        return f"{self.action} by {self.moderator.username} on {self.created_at}"
+
+
+# apps/moderation/serializers.py
+from rest_framework import serializers
+from .models import Report, ModerationLog
+from apps.users.serializers import UserListSerializer
+
+class ReportSerializer(serializers.ModelSerializer):
+    """Serializer for Report model."""
+    reporter = UserListSerializer(read_only=True)
+    moderator = UserListSerializer(read_only=True)
+    
+    class Meta:
+        model = Report
+        fields = [
+            'id', 'reporter', 'article', 'comment', 'reported_user',
+            'reason', 'description', 'status', 'moderator',
+            'moderator_notes', 'resolution_date', 'created_at', 'updated_at'
+        ]
+        read_only_fields = [
+            'reporter', 'status', 'moderator', 'moderator_notes',
+            'resolution_date', 'created_at', 'updated_at'
+        ]
+    
+    def validate(self, attrs):
+        """Validate that at least one content type is reported."""
+        if not any([attrs.get('article'), attrs.get('comment'), attrs.get('reported_user')]):
+            raise serializers.ValidationError(
+                "Vous devez signaler au moins un article, commentaire ou utilisateur."
+            )
+        return attrs
+
+
+class ModerationLogSerializer(serializers.ModelSerializer):
+    """Serializer for ModerationLog model."""
+    moderator = UserListSerializer(read_only=True)
+    
+    class Meta:
+        model = ModerationLog
+        fields = ['id', 'moderator', 'report', 'action', 'notes', 'created_at']
+        read_only_fields = ['moderator', 'created_at']
+
+
+# apps/moderation/views.py
+from rest_framework import viewsets, status
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.permissions import IsAuthenticated
+from django.utils import timezone
+from apps.users.permissions import IsModeratorOrReadOnly
+from .models import Report, ModerationLog
+from .serializers import ReportSerializer, ModerationLogSerializer
+
+class ReportViewSet(viewsets.ModelViewSet):
+    """ViewSet for content reports."""
+    serializer_class = ReportSerializer
+    permission_classes = [IsAuthenticated]
+    
+    def get_queryset(self):
+        """Get reports based on user role."""
+        if self.request.user.is_moderator:
+            return Report.objects.select_related(
+                'reporter', 'moderator', 'article', 'comment', 'reported_user'
+            ).all()
+        else:
+            # Regular users can only see their own reports
+            return Report.objects.filter(
+                reporter=self.request.user
+            ).select_related('moderator', 'article', 'comment')
+    
+    def perform_create(self, serializer):
+        """Set the reporter when creating a report."""
+        serializer.save(reporter=self.request.user)
+    
+    @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated, IsModeratorOrReadOnly])
+    def pending(self, request):
+        """Get pending reports (moderators only)."""
+        reports = Report.objects.filter(
+            status='pending'
+        ).select_related('reporter', 'article', 'comment', 'reported_user')
+        
+        page = self.paginate_queryset(reports)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+        
+        serializer = self.get_serializer(reports, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated, IsModeratorOrReadOnly])
+    def resolve(self, request, pk=None):
+        """Resolve a report (moderators only)."""
+        report = self.get_object()
+        report.status = 'resolved'
+        report.moderator = request.user
+        report.moderator_notes = request.data.get('notes', '')
+        report.resolution_date = timezone.now()
+        report.save()
+        
+        # Log the action
+        ModerationLog.objects.create(
+            moderator=request.user,
+            report=report,
+            action='approve',
+            notes=request.data.get('notes', '')
+        )
+        
+        return Response({'status': 'Report resolved'})
+    
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated, IsModeratorOrReadOnly])
+    def reject(self, request, pk=None):
+        """Reject a report (moderators only)."""
+        report = self.get_object()
+        report.status = 'rejected'
+        report.moderator = request.user
+        report.moderator_notes = request.data.get('notes', '')
+        report.resolution_date = timezone.now()
+        report.save()
+        
+        # Log the action
+        ModerationLog.objects.create(
+            moderator=request.user,
+            report=report,
+            action='reject',
+            notes=request.data.get('notes', '')
+        )
+        
+        return Response({'status': 'Report rejected'})
+    
+    @action(detail=False, methods=['get'])
+    def my_reports(self, request):
+        """Get current user's reports."""
+        reports = Report.objects.filter(
+            reporter=request.user
+        ).select_related('moderator', 'article', 'comment')
+        
+        page = self.paginate_queryset(reports)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+        
+        serializer = self.get_serializer(reports, many=True)
+        return Response(serializer.data)
+
+
+class ModerationLogViewSet(viewsets.ReadOnlyModelViewSet):
+    """ViewSet for moderation logs (moderators only)."""
+    serializer_class = ModerationLogSerializer
+    permission_classes = [IsAuthenticated, IsModeratorOrReadOnly]
+    
+    def get_queryset(self):
+        """Get moderation logs."""
+        return ModerationLog.objects.select_related(
+            'moderator', 'report'
+        ).all()
+
+
+# apps/moderation/urls.py
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
+from . import views
+
+router = DefaultRouter()
+router.register(r'reports', views.ReportViewSet, basename='report')
+router.register(r'logs', views.ModerationLogViewSet, basename='moderation-log')
+
+urlpatterns = [
+    path('', include(router.urls)),
+]
+
+
+# apps/moderation/admin.py
+from django.contrib import admin
+from .models import Report, ModerationLog
+
+@admin.register(Report)
+class ReportAdmin(admin.ModelAdmin):
+    list_display = ['id', 'reporter', 'reason', 'status', 'moderator', 'created_at']
+    list_filter = ['status', 'reason', 'created_at']
+    search_fields = ['reporter__username', 'description']
+    date_hierarchy = 'created_at'
+
+@admin.register(ModerationLog)
+class ModerationLogAdmin(admin.ModelAdmin):
+    list_display = ['moderator', 'report', 'action', 'created_at']
+    list_filter = ['action', 'created_at']
+    search_fields = ['moderator__username', 'notes']
+
+
+# apps/moderation/apps.py
+from django.apps import AppConfig
+
+class ModerationConfig(AppConfig):
+    default_auto_field = 'django.db.models.BigAutoField'
+    name = 'apps.moderation'
+    verbose_name = 'Modération'
